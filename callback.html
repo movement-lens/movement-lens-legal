@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>TikTok連携 | Movement Lens</title>
+<style>
+  :root { --fg:#1a1a1a; --muted:#666; --line:#e3e3e3; --accent:#111; --ok:#0a7d38; --ng:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; color:var(--fg); background:#fafafa; line-height:1.7; }
+  main { max-width:640px; margin:48px auto; padding:0 20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:28px; }
+  h1 { font-size:1.35rem; margin:0 0 6px; }
+  p { margin:8px 0; }
+  .muted { color:var(--muted); font-size:.9rem; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:14px 18px; margin-top:18px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:1rem; font-weight:600; cursor:pointer; text-decoration:none; }
+  .btn.secondary { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  textarea { width:100%; min-height:110px; margin-top:12px; padding:12px; font-family:ui-monospace,Menlo,monospace; font-size:.85rem; border:1px solid var(--line); border-radius:8px; resize:vertical; word-break:break-all; }
+  .status { font-weight:600; }
+  .status.ok { color:var(--ok); } .status.ng { color:var(--ng); }
+  .hidden { display:none; }
+  footer { text-align:center; margin-top:24px; font-size:.85rem; }
+  footer a { color:var(--muted); margin:0 8px; }
+  @media (max-width:480px) {
+    main { margin:24px auto; padding:0 14px; }
+    .card { padding:20px; border-radius:12px; }
+    h1 { font-size:1.2rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <!-- 連携開始画面 -->
+    <section id="start">
+      <h1>Movement Lens × TikTok 連携</h1>
+      <p>Movement Lensが制作したショート動画を、あなたのTikTokアカウントの<strong>下書き（受信箱）</strong>に送るための連携です。</p>
+      <p class="muted">動画が自動で公開されることはありません。TikTokアプリの通知から内容を確認し、ご自身で投稿を完了してください。</p>
+      <button class="btn" id="connectBtn">TikTokで続行</button>
+    </section>
+
+    <!-- コールバック画面 -->
+    <section id="result" class="hidden">
+      <h1>TikTok連携</h1>
+      <p id="statusText" class="status"></p>
+      <div id="codeBox" class="hidden">
+        <p class="muted">認可コード（数分で失効します。すぐにn8nへ渡してください）</p>
+        <textarea id="code" readonly></textarea>
+        <button class="btn" id="copyBtn">コードをコピー</button>
+      </div>
+      <a class="btn secondary" href="./callback.html">最初に戻る</a>
+    </section>
+  </div>
+  <footer>
+    <a href="./privacy.html">プライバシーポリシー</a>
+    <a href="./terms.html">利用規約</a>
+  </footer>
+</main>
+
+<script>
+  // ▼ Developer PortalのClient key（公開して問題ない値）。サンドボックスで試す間はサンドボックス側のキーを入れる
+  const CLIENT_KEY = "sbawr8ejh2aqrk6oqo";
+  const SCOPES = "user.info.basic,video.upload";
+  const REDIRECT_URI = location.origin + location.pathname;
+
+  const params = new URLSearchParams(location.search);
+  const $ = (id) => document.getElementById(id);
+
+  function safeGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function safeSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+
+  if (params.has("code") || params.has("error")) {
+    $("start").classList.add("hidden");
+    $("result").classList.remove("hidden");
+    const savedState = safeGet("tt_state");
+    const state = params.get("state");
+
+    if (params.has("error")) {
+      $("statusText").textContent = "連携できませんでした：" + (params.get("error_description") || params.get("error"));
+      $("statusText").classList.add("ng");
+    } else if (savedState && state !== savedState) {
+      $("statusText").textContent = "state が一致しません。最初からやり直してください。";
+      $("statusText").classList.add("ng");
+    } else {
+      $("statusText").textContent = "連携の許可を受け取りました。";
+      $("statusText").classList.add("ok");
+      $("code").value = params.get("code");
+      $("codeBox").classList.remove("hidden");
+      const granted = params.get("scopes");
+      if (granted) $("statusText").textContent += "（許可されたスコープ：" + granted + "）";
+    }
+  }
+
+  $("connectBtn").addEventListener("click", () => {
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    safeSet("tt_state", state);
+    const url = "https://www.tiktok.com/v2/auth/authorize/"
+      + "?client_key=" + encodeURIComponent(CLIENT_KEY)
+      + "&response_type=code"
+      + "&scope=" + encodeURIComponent(SCOPES)
+      + "&redirect_uri=" + encodeURIComponent(REDIRECT_URI)
+      + "&state=" + encodeURIComponent(state);
+    location.href = url;
+  });
+
+  $("copyBtn").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("code").value); $("copyBtn").textContent = "コピーしました"; }
+    catch (e) { $("code").select(); document.execCommand("copy"); $("copyBtn").textContent = "コピーしました"; }
+  });
+</script>
+</body>
+</html>
